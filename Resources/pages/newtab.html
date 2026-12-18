@@ -1,0 +1,73 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>New Tab</title>
+<link rel="stylesheet" href="chromari://resources/common.css">
+<style>
+body { background: var(--surface); min-height: 100vh; }
+.center { display: flex; flex-direction: column; align-items: center; padding-top: 18vh; }
+.logo { font-size: 64px; font-weight: 500; letter-spacing: -1px; color: var(--text); margin-bottom: 28px; user-select: none; display: flex; align-items: center; gap: 16px; }
+.logo img { width: 56px; height: 56px; }
+.box {
+  width: 584px; max-width: 90vw; height: 48px; border-radius: 24px; display: flex; align-items: center; gap: 12px; padding: 0 20px;
+  background: var(--surface); box-shadow: 0 1px 6px rgba(32,33,36,.18); border: 1px solid transparent;
+}
+.box:hover, .box:focus-within { box-shadow: 0 1px 8px rgba(32,33,36,.28); }
+@media (prefers-color-scheme: dark) { .box { background: var(--field); box-shadow: none; } }
+.box svg { width: 20px; height: 20px; fill: var(--text3); }
+.box input { flex: 1; border: 0; outline: none; background: transparent; font-size: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(5, 112px); gap: 8px 16px; margin-top: 36px; }
+.tile { width: 112px; height: 112px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; cursor: pointer; position: relative; color: var(--text); text-decoration: none !important; }
+.tile:hover { background: var(--hover); }
+.tile .ic { width: 48px; height: 48px; border-radius: 50%; background: var(--field); display: flex; align-items: center; justify-content: center; }
+.tile .ic img { width: 24px; height: 24px; }
+.tile .ic svg { width: 24px; height: 24px; fill: var(--text); }
+.tile .t { font-size: 13px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .x { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: transparent; display: none; cursor: pointer; }
+.tile:hover .x { display: flex; align-items: center; justify-content: center; }
+.tile .x:hover { background: var(--hover); }
+.tile .x svg { width: 16px; height: 16px; fill: var(--text2); }
+</style></head>
+<body>
+<div class="center">
+  <div class="logo" id="logo"></div>
+  <form class="box" id="form"><svg viewBox="0 0 24 24"><path id="si"/></svg><input id="q" autocomplete="off" placeholder="Search or type a URL"></form>
+  <div class="tiles" id="tiles"></div>
+</div>
+<dialog id="dlg">
+  <h3>Add shortcut</h3>
+  <label class="field">Name<input id="sn" type="text"></label>
+  <label class="field">URL<input id="su" type="url"></label>
+  <div class="actions"><button class="btn" id="sc">Cancel</button><button class="btn primary" id="sd">Done</button></div>
+</dialog>
+<script src="chromari://resources/common.js"></script>
+<script>
+'use strict';
+$('#si').setAttribute('d', ICONS.search);
+$('#form').addEventListener('submit', e => { e.preventDefault(); const q = $('#q').value.trim(); if (q) chromari.send('app.search', { q }); });
+
+async function load() {
+  const d = await chromari.send('ntp.data');
+  $('#logo').innerHTML = `<img src="chromari://favicon?url=${encodeURIComponent('https://' + (d.engine === 'Google' ? 'www.google.com' : d.engine.toLowerCase() + '.com'))}" onerror="this.remove()">${esc(d.engine)}`;
+  $('#q').placeholder = `Search ${d.engine} or type a URL`;
+  const tiles = $('#tiles');
+  tiles.innerHTML = (d.shortcuts || []).slice(0, 9).map(s => `
+    <a class="tile" href="${esc(s.url)}" title="${esc(s.title)}">
+      <div class="ic"><img src="${chromari.favicon(s.url)}"></div><div class="t">${esc(s.title)}</div>
+      ${d.custom ? `<button class="x" data-url="${esc(s.url)}" title="Remove">${icon('close')}</button>` : ''}
+    </a>`).join('') + `<a class="tile" id="add"><div class="ic">${icon('add')}</div><div class="t">Add shortcut</div></a>`;
+}
+$('#tiles').addEventListener('click', async e => {
+  const x = e.target.closest('.x');
+  if (x) { e.preventDefault(); await chromari.send('ntp.removeShortcut', { url: x.dataset.url }); load(); return; }
+  if (e.target.closest('#add')) { e.preventDefault(); $('#sn').value = ''; $('#su').value = ''; $('#dlg').showModal(); return; }
+  const a = e.target.closest('a.tile');
+  if (a && (e.metaKey || e.shiftKey)) openLink(e, a.getAttribute('href'));
+});
+$('#sc').onclick = () => $('#dlg').close();
+$('#sd').onclick = async () => {
+  await chromari.send('ntp.addShortcut', { title: $('#sn').value, url: $('#su').value });
+  $('#dlg').close();
+  load();
+};
+load();
+</script>
+</body></html>

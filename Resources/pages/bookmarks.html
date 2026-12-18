@@ -1,0 +1,204 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Bookmarks</title>
+<link rel="stylesheet" href="chromari://resources/common.css">
+<style>
+.tree { width: 256px; flex: none; padding: 8px 0; position: sticky; top: 56px; max-height: calc(100vh - 56px); overflow: auto; }
+.tree .node { display: flex; align-items: center; gap: 10px; height: 36px; padding-right: 12px; border-radius: 0 18px 18px 0; cursor: pointer; margin-right: 12px; white-space: nowrap; }
+.tree .node:hover { background: var(--hover); }
+.tree .node.selected { background: var(--primary-container); color: var(--on-primary-container); font-weight: 500; }
+.tree .node svg { width: 20px; height: 20px; fill: var(--text2); flex: none; }
+.tree .node.drop { box-shadow: inset 0 0 0 2px var(--primary); }
+.list .item { display: flex; align-items: center; gap: 14px; height: 44px; padding: 0 8px 0 20px; border-top: 1px solid var(--divider); cursor: default; }
+.list .item:first-child { border-top: 0; }
+.list .item:hover { background: var(--hover); }
+.list .item svg.folder { width: 20px; height: 20px; fill: var(--text2); flex: none; margin: -2px; }
+.list .item .title { flex: 0 1 auto; max-width: 55%; }
+.list .item .url { color: var(--text3); flex: 1; min-width: 40px; }
+.list .item.dragover-top { box-shadow: inset 0 2px 0 var(--primary); }
+.list .item.dragover-bottom { box-shadow: inset 0 -2px 0 var(--primary); }
+.header-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 12px; }
+.header-row h2 { font-size: 16px; font-weight: 500; margin: 0; }
+</style></head>
+<body>
+<div class="layout">
+  <div class="tree" id="tree"></div>
+  <main>
+    <div class="header-row"><h2 id="folderTitle"></h2><button class="icon-btn" id="orgMenu" title="Organize"></button></div>
+    <div class="card list" id="list"></div>
+  </main>
+</div>
+<dialog id="editDlg">
+  <h3 id="editTitle">Edit bookmark</h3>
+  <label class="field">Name<input id="editName" type="text"></label>
+  <label class="field" id="editUrlRow">URL<input id="editUrl" type="url"></label>
+  <div class="actions"><button class="btn" id="editCancel">Cancel</button><button class="btn primary" id="editSave">Save</button></div>
+</dialog>
+<script src="chromari://resources/common.js"></script>
+<script>
+'use strict';
+document.body.prepend(topbar('Bookmarks', 'star', 'Search bookmarks', q => { search = q.toLowerCase(); renderList(); }));
+$('#orgMenu').innerHTML = icon('more');
+
+let roots = [];
+let current = 'bar';
+let search = '';
+const byId = new Map();
+const parentOf = new Map();
+
+function index(node, parent) {
+  byId.set(node.id, node);
+  if (parent) parentOf.set(node.id, parent.id);
+  for (const c of node.children || []) index(c, node);
+}
+
+async function load() {
+  roots = await chromari.send('bookmarks.tree') || [];
+  byId.clear(); parentOf.clear();
+  roots.forEach(r => index(r, null));
+  if (!byId.has(current)) current = 'bar';
+  renderTree(); renderList();
+}
+
+function renderTree() {
+  const tree = $('#tree');
+  tree.innerHTML = '';
+  const walk = (n, depth) => {
+    if (n.url) return;
+    const div = document.createElement('div');
+    div.className = 'node' + (n.id === current && !search ? ' selected' : '');
+    div.style.paddingLeft = (24 + depth * 20) + 'px';
+    div.innerHTML = `${icon(n.id === current ? 'folderOpen' : 'folder')}<span class="ellipsis">${esc(n.title || 'Untitled')}</span>`;
+    div.onclick = () => { current = n.id; search = ''; const s = $('.search input'); if (s) s.value = ''; renderTree(); renderList(); };
+    div.addEventListener('dragover', e => { e.preventDefault(); div.classList.add('drop'); });
+    div.addEventListener('dragleave', () => div.classList.remove('drop'));
+    div.addEventListener('drop', async e => {
+      e.preventDefault(); div.classList.remove('drop');
+      const id = e.dataTransfer.getData('text/x-bookmark');
+      if (id && id !== n.id) { await chromari.send('bookmarks.move', { id, parentId: n.id, index: (n.children || []).length }); load(); }
+    });
+    tree.appendChild(div);
+    for (const c of n.children || []) walk(c, depth + 1);
+  };
+  roots.forEach(r => walk(r, 0));
+}
+
+function allItems(n, out = []) { for (const c of n.children || []) { if (c.url) out.push(c); else { out.push(c); allItems(c, out); } } return out; }
+
+function renderList() {
+  const list = $('#list');
+  let items;
+  if (search) {
+    items = roots.flatMap(r => allItems(r)).filter(n => (n.title || '').toLowerCase().includes(search) || (n.url || '').toLowerCase().includes(search));
+    $('#folderTitle').textContent = 'Search results';
+  } else {
+    const folder = byId.get(current);
+    items = folder ? (folder.children || []) : [];
+    $('#folderTitle').textContent = folder ? (folder.title || 'Untitled') : '';
+  }
+  if (!items.length) { list.innerHTML = `<div class="empty">${search ? 'No matching bookmarks' : 'This folder is empty'}</div>`; return; }
+  list.innerHTML = items.map(n => `
+    <div class="item" draggable="true" data-id="${esc(n.id)}">
+      ${n.url ? `<img class="favicon" src="${chromari.favicon(n.url)}" loading="lazy">` : icon('folder', 'folder')}
+      <span class="title ellipsis">${esc(n.title || n.url || 'Untitled')}</span>
+      <span class="url ellipsis">${n.url ? esc(hostOf(n.url)) : ''}</span>
+      <button class="icon-btn more">${icon('more')}</button>
+    </div>`).join('');
+}
+
+const list = $('#list');
+list.addEventListener('dblclick', e => {
+  const it = e.target.closest('.item'); if (!it) return;
+  const n = byId.get(it.dataset.id);
+  if (n.url) chromari.open(n.url); else { current = n.id; renderTree(); renderList(); }
+});
+list.addEventListener('click', e => {
+  const it = e.target.closest('.item'); if (!it) return;
+  const n = byId.get(it.dataset.id);
+  if (e.target.closest('.more')) {
+    e.stopPropagation();
+    const items = [];
+    if (n.url) {
+      items.push({ label: 'Open in new tab', action: () => chromari.open(n.url, 'newTab') });
+      items.push({ label: 'Open in new window', action: () => chromari.open(n.url, 'newWindow') });
+      items.push({ label: 'Open in Incognito window', action: () => chromari.open(n.url, 'incognito') });
+      items.push('-');
+      items.push({ label: 'Copy URL', action: () => { navigator.clipboard.writeText(n.url); toast('URL copied'); } });
+    }
+    items.push({ label: n.url ? 'Edit' : 'Rename', action: () => edit(n) });
+    items.push({ label: 'Delete', action: async () => { await chromari.send('bookmarks.remove', { id: n.id }); load(); toast(`Deleted ${n.title || 'bookmark'}`); } });
+    showMenu(e.target.closest('.more'), items);
+  } else if (n.url && (e.metaKey || e.shiftKey)) {
+    openLink(e, n.url);
+  }
+});
+list.addEventListener('auxclick', e => { const it = e.target.closest('.item'); if (it && e.button === 1) { const n = byId.get(it.dataset.id); if (n.url) chromari.open(n.url, 'newTab'); } });
+
+let dragId = null;
+list.addEventListener('dragstart', e => {
+  const it = e.target.closest('.item'); if (!it) return;
+  dragId = it.dataset.id;
+  e.dataTransfer.setData('text/x-bookmark', dragId);
+  const n = byId.get(dragId);
+  if (n.url) e.dataTransfer.setData('text/uri-list', n.url);
+});
+list.addEventListener('dragover', e => {
+  const it = e.target.closest('.item'); if (!it || search) return;
+  e.preventDefault();
+  $$('.item', list).forEach(x => x.classList.remove('dragover-top', 'dragover-bottom'));
+  const r = it.getBoundingClientRect();
+  it.classList.add(e.clientY < r.top + r.height / 2 ? 'dragover-top' : 'dragover-bottom');
+});
+list.addEventListener('drop', async e => {
+  const it = e.target.closest('.item'); if (!it || !dragId) return;
+  e.preventDefault();
+  const folder = byId.get(current);
+  let idx = (folder.children || []).findIndex(c => c.id === it.dataset.id);
+  if (it.classList.contains('dragover-bottom')) idx += 1;
+  $$('.item', list).forEach(x => x.classList.remove('dragover-top', 'dragover-bottom'));
+  await chromari.send('bookmarks.move', { id: dragId, parentId: current, index: idx });
+  dragId = null;
+  load();
+});
+
+const dlg = $('#editDlg');
+let editing = null;
+function edit(n, isNewFolder = false, isNewBookmark = false) {
+  editing = n;
+  $('#editTitle').textContent = isNewFolder ? 'Add new folder' : isNewBookmark ? 'Add new bookmark' : (n.url !== undefined && n.url !== null ? 'Edit bookmark' : 'Rename folder');
+  $('#editName').value = n.title || '';
+  $('#editUrl').value = n.url || '';
+  $('#editUrlRow').style.display = (n.url !== undefined && n.url !== null) ? '' : 'none';
+  dlg.showModal();
+  $('#editName').select();
+}
+$('#editCancel').onclick = () => dlg.close();
+$('#editSave').onclick = async () => {
+  const title = $('#editName').value, url = $('#editUrl').value;
+  if (editing.id) await chromari.send('bookmarks.update', { id: editing.id, title, url: editing.url != null ? url : undefined });
+  else await chromari.send('bookmarks.create', { parentId: current, title, url: editing.url != null ? url : undefined });
+  dlg.close();
+  load();
+};
+dlg.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#editSave').click(); } });
+
+$('#orgMenu').onclick = e => {
+  e.stopPropagation();
+  showMenu($('#orgMenu'), [
+    { label: 'Add new bookmark', action: () => edit({ title: '', url: '' }, false, true) },
+    { label: 'Add new folder', action: () => edit({ title: 'New folder', url: null }, true) },
+    '-',
+    { label: 'Import bookmarks from Chrome', action: async () => { const r = await chromari.send('import.chrome', { bookmarks: true, history: false }); if (r && r.error) alert(r.error); else toast(`Imported ${r ? r.bookmarks : 0} bookmarks`); load(); } },
+    { label: 'Import bookmarks (HTML file)', action: async () => { const n = await chromari.send('bookmarks.importHTML'); if (n) toast(`Imported ${n} bookmarks`); load(); } },
+    { label: 'Export bookmarks', action: async () => { if (await chromari.send('bookmarks.exportHTML')) toast('Bookmarks exported'); } },
+  ]);
+};
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) {
+    const it = document.querySelector('.item:hover');
+    if (it) { chromari.send('bookmarks.remove', { id: it.dataset.id }).then(load); }
+  }
+});
+load();
+</script>
+</body></html>

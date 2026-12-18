@@ -1,0 +1,18 @@
+Chromari — Third-party notices
+
+Chromari renders web pages with Apple's WebKit framework (WKWebView), the same engine used by Safari.
+
+Toolbar and tab-strip icons are converted from the Chromium project's vector icon sources
+(https://chromium.googlesource.com/chromium/src, files under components/vector_icons,
+chrome/app/vector_icons, components/omnibox/browser/vector_icons). Layout metrics follow
+Chromium's chrome/browser/ui/layout_constants.cc and tab_style.cc.
+
+Those files are distributed under the BSD 3-Clause license, reproduced in ChromiumLICENSE.txt:
+
+  Copyright 2015 The Chromium Authors
+
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the conditions in ChromiumLICENSE.txt are met.
+
+Chromari is not affiliated with, endorsed by, or sponsored by Google LLC. "Chrome" and "Google"
+are trademarks of Google LLC.

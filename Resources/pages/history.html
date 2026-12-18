@@ -1,0 +1,131 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>History</title>
+<link rel="stylesheet" href="chromari://resources/common.css">
+<style>
+.day { font-size: 14px; font-weight: 500; padding: 16px 20px 8px; color: var(--text); }
+.item { display: flex; align-items: center; gap: 14px; height: 44px; padding: 0 8px 0 12px; }
+.item:hover { background: var(--hover); }
+.item input[type=checkbox] { accent-color: var(--primary); width: 16px; height: 16px; margin: 0 4px; }
+.item .time { color: var(--text3); width: 72px; flex: none; font-size: 12px; }
+.item .title { flex: 0 1 auto; color: var(--text); max-width: 60%; }
+.item .title:hover { text-decoration: underline; }
+.item .domain { color: var(--text3); flex: 1; min-width: 60px; }
+.selbar {
+  position: sticky; top: 0; z-index: 20; height: 56px; display: none; align-items: center; gap: 16px;
+  padding: 0 24px; background: var(--primary); color: var(--on-primary); font-size: 16px;
+}
+.selbar.show { display: flex; }
+.selbar .btn { color: var(--on-primary); border-color: rgba(255,255,255,.5); }
+</style></head>
+<body>
+<div class="selbar" id="selbar"><button class="icon-btn" id="selcancel"><svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button><span id="selcount"></span><div class="spacer" style="flex:1"></div><button class="btn" id="seldelete">Delete</button></div>
+<div class="layout">
+  <nav class="side">
+    <a class="selected" href="chromari://history"><svg viewBox="0 0 24 24"><path id="i1"/></svg>Chromari history</a>
+    <a id="clearlink"><svg viewBox="0 0 24 24"><path id="i2"/></svg>Delete browsing data</a>
+  </nav>
+  <main id="main"></main>
+</div>
+<script src="chromari://resources/common.js"></script>
+<script>
+'use strict';
+document.body.prepend(topbar('History', 'history', 'Search history', q => { query = q; reset(); }));
+$('#i1').setAttribute('d', ICONS.history);
+$('#i2').setAttribute('d', ICONS.delete);
+$('#clearlink').onclick = () => chromari.open('chromari://settings#clear');
+
+let query = '';
+let rows = [];
+let loading = false, done = false;
+const selected = new Set();
+const main = $('#main');
+
+const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
+function dayLabel(d) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const that = new Date(d); that.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - that) / 86400000);
+  const base = dayFmt.format(d);
+  if (diff === 0) return 'Today - ' + base;
+  if (diff === 1) return 'Yesterday - ' + base;
+  return base;
+}
+
+function render() {
+  if (!rows.length) {
+    main.innerHTML = `<div class="empty">${query ? 'No search results found' : 'Your browsing history appears here'}</div>`;
+    return;
+  }
+  let html = '', currentDay = '';
+  for (const r of rows) {
+    const d = new Date(r.time * 1000);
+    const label = dayLabel(d);
+    if (label !== currentDay) {
+      if (currentDay) html += '</div>';
+      html += `<div class="card"><div class="day">${esc(label)}</div>`;
+      currentDay = label;
+    }
+    html += `<div class="item" data-id="${r.id}">
+      <input type="checkbox" ${selected.has(r.id) ? 'checked' : ''}>
+      <span class="time">${esc(timeFmt.format(d))}</span>
+      <img class="favicon" src="${chromari.favicon(r.url)}" loading="lazy">
+      <a class="title ellipsis" href="${esc(r.url)}" title="${esc(r.url)}">${esc(r.title || r.url)}</a>
+      <span class="domain ellipsis">${esc(hostOf(r.url))}</span>
+      <button class="icon-btn more">${icon('more')}</button>
+    </div>`;
+  }
+  html += '</div>';
+  main.innerHTML = html;
+}
+
+async function load() {
+  if (loading || done) return;
+  loading = true;
+  const before = rows.length ? rows[rows.length - 1].time : null;
+  const batch = await chromari.send('history.query', { q: query, before, limit: 150 });
+  rows = rows.concat(batch || []);
+  done = !batch || batch.length < 150;
+  loading = false;
+  render();
+}
+
+function reset() { rows = []; done = false; selected.clear(); updateSel(); load(); }
+
+function updateSel() {
+  $('#selbar').classList.toggle('show', selected.size > 0);
+  $('#selcount').textContent = `${selected.size} selected`;
+}
+
+main.addEventListener('click', e => {
+  const item = e.target.closest('.item');
+  if (!item) return;
+  const id = Number(item.dataset.id);
+  const r = rows.find(x => x.id === id);
+  if (e.target.matches('input[type=checkbox]')) {
+    e.target.checked ? selected.add(id) : selected.delete(id);
+    updateSel();
+  } else if (e.target.closest('.more')) {
+    e.stopPropagation();
+    showMenu(e.target.closest('.more'), [
+      { label: 'More from this site', action: () => { const h = hostOf(r.url); $('.search input').value = h; query = h; reset(); } },
+      { label: 'Remove from history', action: async () => { await chromari.send('history.delete', { ids: [id] }); rows = rows.filter(x => x.id !== id); render(); toast('Removed from history'); } },
+    ]);
+  } else if (e.target.closest('a.title')) {
+    openLink(e, r.url);
+  }
+});
+main.addEventListener('auxclick', e => { const a = e.target.closest('a.title'); if (a && e.button === 1) openLink(e, a.getAttribute('href')); });
+$('#selcancel').onclick = () => { selected.clear(); updateSel(); render(); };
+$('#seldelete').onclick = async () => {
+  const ids = Array.from(selected);
+  await chromari.send('history.delete', { ids });
+  rows = rows.filter(x => !selected.has(x.id));
+  selected.clear(); updateSel(); render();
+  toast(`${ids.length} item${ids.length === 1 ? '' : 's'} deleted`);
+};
+window.addEventListener('scroll', () => { if (innerHeight + scrollY > document.body.scrollHeight - 600) load(); });
+load();
+</script>
+</body></html>

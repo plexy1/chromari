@@ -1,0 +1,238 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Settings</title>
+<link rel="stylesheet" href="chromari://resources/common.css">
+<style>
+main { max-width: 680px; }
+section { scroll-margin-top: 64px; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 500; flex: none; }
+.radios { padding: 4px 20px 12px 20px; }
+.radios .radio { min-height: 36px; }
+.inline-input { display: flex; gap: 8px; padding: 0 20px 14px 50px; }
+.inline-input input { flex: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 20px 14px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; border: 1px solid var(--divider); border-radius: 8px; padding: 0 4px 0 12px; }
+.chip button { border: 0; background: transparent; cursor: pointer; width: 24px; height: 24px; border-radius: 50%; }
+.chip button:hover { background: var(--hover); }
+.about-logo { width: 48px; height: 48px; }
+.clear-types label { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.clear-types input { accent-color: var(--primary); width: 18px; height: 18px; }
+</style></head>
+<body>
+<div class="layout">
+  <nav class="side" id="nav"></nav>
+  <main id="main">
+    <section id="you"><div class="section-title">You and Chromari</div>
+      <div class="card">
+        <div class="row"><div class="avatar" id="avatar"></div><div class="label"><div>Profile name</div><div class="sub">Shown in the toolbar and Profiles menu</div></div><input type="text" id="profileName" style="width:200px"></div>
+        <div class="row"><div class="label">Profile picture</div><button class="btn" id="choosePhoto">Choose…</button><button class="btn" id="removePhoto">Remove</button></div>
+        <div class="row clickable" id="importChrome"><div class="label"><div>Import bookmarks and history from Google Chrome</div><div class="sub">Uses your last-used Chrome profile on this Mac</div></div></div>
+        <div class="row clickable" id="importHTML"><div class="label">Import bookmarks from an HTML file</div></div>
+      </div>
+    </section>
+
+    <section id="privacy"><div class="section-title">Privacy and security</div>
+      <div class="card">
+        <div class="row clickable" id="openClear"><div class="label"><div>Delete browsing data</div><div class="sub">Delete history, cookies, cache, and more</div></div></div>
+        <div class="row"><div class="label"><div>Safe Browsing</div><div class="sub">Warn you about deceptive and harmful websites</div></div><label class="toggle"><input type="checkbox" data-key="safeBrowsing"><span></span></label></div>
+        <div class="row"><div class="label"><div>Always use secure connections</div><div class="sub">Upgrade navigations to HTTPS when possible</div></div><label class="toggle"><input type="checkbox" data-key="httpsUpgrade"><span></span></label></div>
+        <div class="row"><div class="label"><div>Block pop-ups</div><div class="sub">Sites can’t open windows unless you click</div></div><label class="toggle"><input type="checkbox" data-key="blockPopups"><span></span></label></div>
+        <div class="row"><div class="label"><div>Autoplay media</div><div class="sub">Allow sites to play audio and video automatically</div></div><label class="toggle"><input type="checkbox" data-key="autoplay"><span></span></label></div>
+      </div>
+      <div class="card"><h2>Site permissions</h2><div id="perms" class="chips"></div></div>
+    </section>
+
+    <section id="appearance"><div class="section-title">Appearance</div>
+      <div class="card">
+        <div class="row"><div class="label">Mode</div><select data-key="theme"><option value="system">Device</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+        <div class="row"><div class="label"><div>Show home button</div><div class="sub" id="homeSub"></div></div><label class="toggle"><input type="checkbox" data-key="showHomeButton"><span></span></label></div>
+        <div class="inline-input" id="homeRow"><input type="url" placeholder="Enter custom web address (empty = New Tab page)" data-key="homeURL" data-text></div>
+        <div class="row"><div class="label">Show bookmarks bar</div><label class="toggle"><input type="checkbox" data-key="showBookmarksBar"><span></span></label></div>
+        <div class="row"><div class="label">Show shortcuts button on the bookmarks bar</div><label class="toggle"><input type="checkbox" data-key="showAppsShortcut"><span></span></label></div>
+        <div class="row"><div class="label">Always show full URLs</div><label class="toggle"><input type="checkbox" data-key="showFullURLs"><span></span></label></div>
+        <div class="row"><div class="label">Page zoom</div><select data-key="defaultZoom" data-number>
+          <option value="0.67">67%</option><option value="0.75">75%</option><option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option><option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2">200%</option></select></div>
+        <div class="row"><div class="label"><div>Per-site zoom levels</div><div class="sub" id="zoomCount"></div></div><button class="btn" id="clearZooms">Reset all</button></div>
+      </div>
+    </section>
+
+    <section id="search"><div class="section-title">Search engine</div>
+      <div class="card">
+        <div class="row"><div class="label"><div>Search engine used in the address bar</div></div><select data-key="searchEngine" id="engineSelect"></select></div>
+        <div class="row"><div class="label"><div>Autocomplete searches and URLs</div><div class="sub">Sends what you type in the address bar to your search engine to get suggestions</div></div><label class="toggle"><input type="checkbox" data-key="searchSuggestions"><span></span></label></div>
+      </div>
+    </section>
+
+    <section id="default"><div class="section-title">Default browser</div>
+      <div class="card"><div class="row"><div class="label" id="defaultLabel"></div><button class="btn primary" id="makeDefault">Make default</button></div></div>
+    </section>
+
+    <section id="startup"><div class="section-title">On startup</div>
+      <div class="card"><div class="radios">
+        <label class="radio"><input type="radio" name="startup" value="newTab">Open the New Tab page</label>
+        <label class="radio"><input type="radio" name="startup" value="continue">Continue where you left off</label>
+        <label class="radio"><input type="radio" name="startup" value="pages">Open a specific page or set of pages</label>
+      </div>
+      <div class="inline-input" id="pagesRow"><input type="text" id="startupPages" placeholder="Comma-separated web addresses"></div>
+      </div>
+    </section>
+
+    <section id="newtab"><div class="section-title">New Tab page</div>
+      <div class="card"><div class="radios">
+        <label class="radio"><input type="radio" name="ntp" value="searchHome"><span>Search engine home page <span class="muted" id="ntpEngine"></span></span></label>
+        <label class="radio"><input type="radio" name="ntp" value="chromari">Chromari page with shortcuts</label>
+        <label class="radio"><input type="radio" name="ntp" value="blank">Blank page</label>
+        <label class="radio"><input type="radio" name="ntp" value="custom">Custom web address</label>
+      </div>
+      <div class="inline-input" id="ntpRow"><input type="url" placeholder="https://" data-key="customNewTabURL" data-text></div>
+      </div>
+    </section>
+
+    <section id="downloads"><div class="section-title">Downloads</div>
+      <div class="card">
+        <div class="row"><div class="label"><div>Location</div><div class="sub" id="dlDir"></div></div><button class="btn" id="changeDir">Change</button></div>
+        <div class="row"><div class="label">Ask where to save each file before downloading</div><label class="toggle"><input type="checkbox" data-key="askWhereToSave"><span></span></label></div>
+      </div>
+    </section>
+
+    <section id="extensions"><div class="section-title">Extensions</div>
+      <div class="card"><div class="row clickable" id="openExtensions"><div class="label"><div>Extensions</div><div class="sub">Safari Web Extensions installed on this Mac and unpacked WebExtensions</div></div></div></div>
+    </section>
+
+    <section id="about"><div class="section-title">About Chromari</div>
+      <div class="card">
+        <div class="row"><img class="about-logo" src="chromari://appicon"><div class="label"><div style="font-size:15px">Chromari</div><div class="sub" id="versions"></div></div></div>
+        <div class="row"><div class="label sub">Chromari renders pages with Apple’s WebKit, the engine used by Safari. Toolbar icons and layout metrics come from the open-source Chromium project (BSD license). Not affiliated with Google.</div></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="clearDlg">
+  <h3>Delete browsing data</h3>
+  <label class="field">Time range
+    <select id="clearRange"><option value="hour">Last hour</option><option value="day">Last 24 hours</option><option value="week">Last 7 days</option><option value="month">Last 4 weeks</option><option value="all" selected>All time</option></select>
+  </label>
+  <div class="clear-types">
+    <label><input type="checkbox" value="history" checked>Browsing history</label>
+    <label><input type="checkbox" value="downloads">Download history</label>
+    <label><input type="checkbox" value="cookies" checked>Cookies and other site data</label>
+    <label><input type="checkbox" value="cache" checked>Cached images and files</label>
+  </div>
+  <div class="actions"><button class="btn" id="clearCancel">Cancel</button><button class="btn primary" id="clearGo">Delete data</button></div>
+</dialog>
+
+<script src="chromari://resources/common.js"></script>
+<script>
+'use strict';
+document.body.prepend(topbar('Settings', 'menu', 'Search settings', q => filter(q)));
+const navItems = [
+  ['you', 'person', 'You and Chromari'], ['privacy', 'shield', 'Privacy and security'], ['appearance', 'palette', 'Appearance'],
+  ['search', 'search_engine', 'Search engine'], ['default', 'browser', 'Default browser'], ['startup', 'power', 'On startup'],
+  ['newtab', 'add', 'New Tab page'], ['downloads', 'download', 'Downloads'], ['extensions', 'puzzle', 'Extensions'], ['about', 'info', 'About Chromari'],
+];
+$('#nav').innerHTML = navItems.map(([id, ic, label]) => `<a data-id="${id}">${icon(ic)}${esc(label)}</a>`).join('');
+$('#nav').addEventListener('click', e => {
+  const a = e.target.closest('a'); if (!a) return;
+  if (a.dataset.id === 'extensions') { chromari.open('chromari://extensions'); return; }
+  document.getElementById(a.dataset.id).scrollIntoView({ behavior: 'smooth' });
+});
+function updateNav() {
+  let cur = navItems[0][0];
+  for (const [id] of navItems) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < 140) cur = id; }
+  $$('#nav a').forEach(a => a.classList.toggle('selected', a.dataset.id === cur));
+}
+window.addEventListener('scroll', updateNav);
+
+let S = {};
+async function load() { S = await chromari.send('settings.get'); render(); }
+async function set(key, value) { S = await chromari.send('settings.set', { key, value }); render(); }
+
+function render() {
+  $$('[data-key]').forEach(el => {
+    const v = S[el.dataset.key];
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if (document.activeElement !== el) el.value = v ?? '';
+  });
+  $('#engineSelect').innerHTML = (S.searchEngines || []).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+  $('#engineSelect').value = S.searchEngine;
+  $('#profileName').value = document.activeElement === $('#profileName') ? $('#profileName').value : S.profileName;
+  $('#avatar').textContent = (S.profileName || 'P').slice(0, 1).toUpperCase();
+  $$('input[name=startup]').forEach(r => r.checked = r.value === S.startup);
+  $('#pagesRow').style.display = S.startup === 'pages' ? '' : 'none';
+  if (document.activeElement !== $('#startupPages')) $('#startupPages').value = (S.startupPages || []).join(', ');
+  $$('input[name=ntp]').forEach(r => r.checked = r.value === S.newTabPage);
+  $('#ntpRow').style.display = S.newTabPage === 'custom' ? '' : 'none';
+  const eng = (S.searchEngines || []).find(e => e.id === S.searchEngine);
+  $('#ntpEngine').textContent = eng ? `(${eng.name})` : '';
+  $('#homeRow').style.display = S.showHomeButton ? '' : 'none';
+  $('#homeSub').textContent = S.homeURL || 'New Tab page';
+  $('#dlDir').textContent = S.downloadDirectory;
+  $('#defaultLabel').textContent = S.isDefaultBrowser ? 'Chromari is your default browser' : 'Make Chromari your default browser';
+  $('#makeDefault').style.display = S.isDefaultBrowser ? 'none' : '';
+  $('#versions').textContent = `Version ${S.version} · WebKit ${S.webkitVersion} · Safari ${S.safariVersion} compatible`;
+  const zooms = Object.keys(S.siteZooms || {}).length;
+  $('#zoomCount').textContent = zooms ? `${zooms} site${zooms === 1 ? '' : 's'} customized` : 'No sites customized';
+  const perms = Object.entries(S.sitePermissions || {});
+  $('#perms').innerHTML = perms.length ? perms.map(([k, v]) => {
+    const [origin, kind] = k.split('|');
+    return `<span class="chip" data-k="${esc(k)}">${esc(hostOf(origin))} · ${esc(kind)}: ${v === 'allow' ? 'Allowed' : 'Blocked'}<button title="Reset">✕</button></span>`;
+  }).join('') : '<span class="muted">Camera and microphone decisions you make appear here.</span>';
+  updateNav();
+}
+
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.key) {
+    if (el.type === 'checkbox') set(el.dataset.key, el.checked);
+    else if (el.dataset.number !== undefined) set(el.dataset.key, Number(el.value));
+    else set(el.dataset.key, el.value);
+  } else if (el.name === 'startup') set('startup', el.value);
+  else if (el.name === 'ntp') set('newTabPage', el.value);
+  else if (el.id === 'startupPages') set('startupPages', el.value.split(',').map(s => s.trim()).filter(Boolean));
+  else if (el.id === 'profileName') set('profileName', el.value);
+});
+$('#perms').addEventListener('click', async e => {
+  const chip = e.target.closest('.chip'); if (!chip || e.target.tagName !== 'BUTTON') return;
+  S = await chromari.send('settings.clearPermission', { key: chip.dataset.k }); render();
+});
+$('#choosePhoto').onclick = () => chromari.send('settings.choosePhoto');
+$('#removePhoto').onclick = () => chromari.send('settings.removePhoto');
+$('#changeDir').onclick = async () => { await chromari.send('settings.chooseDownloadDir'); load(); };
+$('#makeDefault').onclick = async () => { await chromari.send('settings.makeDefault'); setTimeout(load, 800); };
+$('#clearZooms').onclick = async () => { S = await chromari.send('settings.clearZooms'); render(); };
+$('#openExtensions').onclick = () => chromari.open('chromari://extensions');
+$('#importChrome').onclick = async () => {
+  toast('Importing from Chrome…');
+  const r = await chromari.send('import.chrome', { bookmarks: true, history: true });
+  if (r && r.error) alert(r.error); else toast(`Imported ${r.bookmarks} bookmarks and ${r.history} history entries`);
+};
+$('#importHTML').onclick = async () => { const n = await chromari.send('bookmarks.importHTML'); if (n) toast(`Imported ${n} bookmarks`); };
+
+const clearDlg = $('#clearDlg');
+$('#openClear').onclick = () => clearDlg.showModal();
+$('#clearCancel').onclick = () => clearDlg.close();
+$('#clearGo').onclick = async () => {
+  const types = $$('.clear-types input:checked').map(i => i.value);
+  $('#clearGo').disabled = true;
+  await chromari.send('data.clear', { types, range: $('#clearRange').value });
+  $('#clearGo').disabled = false;
+  clearDlg.close();
+  toast('Browsing data deleted');
+};
+
+function filter(q) {
+  q = q.toLowerCase();
+  $$('section').forEach(s => {
+    let any = false;
+    $$('.row, .radio', s).forEach(r => { const hit = !q || r.textContent.toLowerCase().includes(q); r.style.display = hit ? '' : 'none'; any = any || hit; });
+    s.style.display = (!q || any || s.textContent.toLowerCase().includes(q)) ? '' : 'none';
+  });
+}
+
+load().then(() => {
+  const h = location.hash.slice(1);
+  if (h === 'clear') clearDlg.showModal();
+  else if (h && document.getElementById(h)) document.getElementById(h).scrollIntoView();
+});
+</script>
+</body></html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Downloads</title>
+<link rel="stylesheet" href="chromari://resources/common.css">
+<style>
+main { margin: 0 auto; max-width: 720px; padding-top: 8px; }
+.date { font-size: 14px; font-weight: 500; padding: 20px 4px 10px; }
+.dl { display: flex; gap: 20px; padding: 20px; align-items: flex-start; }
+.dl .fileicon { width: 32px; height: 32px; flex: none; fill: var(--text3); margin-top: 2px; }
+.dl .body { flex: 1; min-width: 0; }
+.dl .name { font-size: 14px; color: var(--primary); cursor: pointer; display: inline-block; max-width: 100%; }
+.dl .name.gone { color: var(--text3); text-decoration: line-through; cursor: default; }
+.dl .url { color: var(--text3); font-size: 12px; margin: 2px 0 8px; display: block; }
+.dl .status { color: var(--text2); font-size: 12px; margin-bottom: 10px; }
+.dl .status.failed { color: var(--danger); }
+.bar { height: 4px; background: var(--divider); border-radius: 2px; overflow: hidden; margin: 6px 0 12px; }
+.bar > div { height: 100%; background: var(--primary); width: 0; transition: width .3s; }
+.dl .actions { display: flex; gap: 8px; }
+.toolbar-actions { display: flex; justify-content: flex-end; padding: 0 4px; }
+</style></head>
+<body>
+<main id="main"></main>
+<script src="chromari://resources/common.js"></script>
+<script>
+'use strict';
+const bar = topbar('Downloads', 'download', 'Search downloads', q => { query = q.toLowerCase(); render(); });
+const clear = document.createElement('button');
+clear.className = 'btn';
+clear.textContent = 'Clear all';
+clear.onclick = async () => { await chromari.send('downloads.clearAll'); refresh(); };
+bar.appendChild(clear);
+document.body.prepend(bar);
+
+let items = [];
+let query = '';
+const main = $('#main');
+const dateFmt = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+
+function dateLabel(t) {
+  const d = new Date(t * 1000);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const that = new Date(d); that.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - that) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return dateFmt.format(d);
+}
+
+function render() {
+  const list = items.filter(i => !query || i.filename.toLowerCase().includes(query) || i.url.toLowerCase().includes(query));
+  if (!list.length) {
+    main.innerHTML = `<div class="empty">${query ? 'No downloads found' : 'Files you download appear here'}</div>`;
+    return;
+  }
+  let html = '', last = '';
+  for (const i of list) {
+    const label = dateLabel(i.start);
+    if (label !== last) { html += `<div class="date">${esc(label)}</div>`; last = label; }
+    const pct = i.total > 0 ? Math.round(100 * i.received / i.total) : 0;
+    const gone = i.state === 'completed' && !i.exists;
+    let actions = '';
+    if (i.state === 'inProgress') actions = `<button class="btn" data-act="cancel">Cancel</button>`;
+    else if (i.state === 'completed' && i.exists) actions = `<button class="btn" data-act="show">Show in Finder</button>`;
+    else if (i.state === 'failed' || i.state === 'cancelled') actions = `<button class="btn" data-act="retry">Retry</button>`;
+    html += `<div class="card dl" data-id="${esc(i.id)}">
+      <svg class="fileicon" viewBox="0 0 24 24"><path d="${ICONS.file}"/></svg>
+      <div class="body">
+        <span class="name ellipsis ${gone ? 'gone' : ''}" data-act="open">${esc(i.filename)}</span>
+        <a class="url ellipsis" href="${esc(i.url)}">${esc(i.url)}</a>
+        ${i.state === 'inProgress' ? `<div class="bar"><div style="width:${pct}%"></div></div>` : ''}
+        <div class="status ${i.state === 'failed' ? 'failed' : ''}">${gone ? 'Deleted' : esc(i.status)}</div>
+        <div class="actions">${actions}</div>
+      </div>
+      <button class="icon-btn" data-act="remove" title="Remove from list">${icon('close')}</button>
+    </div>`;
+  }
+  main.innerHTML = html;
+}
+
+main.addEventListener('click', async e => {
+  const card = e.target.closest('.dl');
+  if (!card) return;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  const a = e.target.closest('a.url');
+  if (a) { openLink(e, a.getAttribute('href')); return; }
+  if (!act) return;
+  await chromari.send('downloads.' + act, { id: card.dataset.id });
+  refresh();
+});
+
+async function refresh() { items = await chromari.send('downloads.list') || []; render(); }
+window.addEventListener('downloads-changed', e => { items = e.detail || []; render(); });
+refresh();
+</script>
+</body></html>

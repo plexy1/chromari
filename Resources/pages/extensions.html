@@ -1,0 +1,122 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Extensions</title>
+<link rel="stylesheet" href="chromari://resources/common.css">
+<style>
+main { max-width: 1100px; margin: 0 auto; }
+.actionsbar { display: flex; gap: 10px; padding: 4px 4px 16px; flex-wrap: wrap; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.ext { display: flex; flex-direction: column; min-height: 168px; margin: 0; }
+.ext .top { display: flex; gap: 16px; padding: 20px 20px 8px; }
+.ext .top img, .ext .top .ph { width: 40px; height: 40px; border-radius: 8px; flex: none; }
+.ext .top .ph { background: var(--field); display: flex; align-items: center; justify-content: center; }
+.ext .top .ph svg { width: 24px; height: 24px; fill: var(--text3); }
+.ext .name { font-size: 14px; font-weight: 500; }
+.ext .ver { color: var(--text3); font-size: 12px; margin-left: 6px; font-weight: 400; }
+.ext .desc { color: var(--text2); font-size: 12px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ext .err { color: var(--danger); font-size: 12px; margin: 0 20px 8px; }
+.ext .bottom { margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 10px 16px 14px 20px; }
+.ext .bottom .spacer { flex: 1; }
+.details { padding: 4px 20px 12px; font-size: 12px; color: var(--text2); border-top: 1px solid var(--divider); }
+.details ul { margin: 6px 0 10px; padding-left: 18px; }
+.details .opt { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 13px; color: var(--text); }
+.safari { margin-top: 28px; }
+.safari .row img { width: 32px; height: 32px; }
+</style></head>
+<body>
+<main>
+  <div class="actionsbar">
+    <button class="btn" id="loadUnpacked">Load unpacked</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="safari">
+    <div class="section-title">Safari extensions on this Mac</div>
+    <div class="card" id="safari"><div class="row muted">Looking for Safari extensions…</div></div>
+    <p class="muted" style="padding:0 4px">Safari Web Extensions from installed apps (Mac App Store or elsewhere) can run in Chromari through WebKit’s extension support.
+      Features that need the extension’s companion app (native messaging) and Safari content-blocker rule lists aren’t available.</p>
+  </div>
+</main>
+<script src="chromari://resources/common.js"></script>
+<script>
+'use strict';
+document.body.prepend(topbar('Extensions', 'puzzle', 'Search extensions', q => { query = q.toLowerCase(); render(); }));
+let list = [], available = [], query = '';
+const open = new Set();
+
+function render() {
+  const grid = $('#grid');
+  const items = list.filter(x => !query || x.name.toLowerCase().includes(query));
+  if (!items.length) {
+    grid.innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty" style="padding:40px">${query ? 'No matching extensions' : 'No extensions yet. Add a Safari extension below or load an unpacked one.'}</div></div>`;
+  } else {
+    grid.innerHTML = items.map(x => `
+      <div class="card ext" data-id="${esc(x.id)}">
+        <div class="top">
+          ${x.icon ? `<img src="${x.icon}">` : `<div class="ph">${icon('puzzle')}</div>`}
+          <div style="min-width:0">
+            <div class="name">${esc(x.name)}<span class="ver">${esc(x.version || '')}</span></div>
+            <div class="desc">${esc(x.description || (x.source === 'safari' ? 'Safari Web Extension' : 'Unpacked extension'))}</div>
+          </div>
+        </div>
+        ${(x.errors || []).length ? `<div class="err">${esc(x.errors[0])}</div>` : ''}
+        ${open.has(x.id) ? `<div class="details">
+          <div><b>Permissions</b></div>
+          <ul>${(x.permissions || []).map(p => `<li>${esc(p)}</li>`).join('') || '<li>No special permissions</li>'}</ul>
+          <div class="opt"><span>Pin to toolbar</span><label class="toggle"><input type="checkbox" data-act="pin" ${x.pinned ? 'checked' : ''}><span></span></label></div>
+          <div class="opt"><span>Allow in Incognito</span><label class="toggle"><input type="checkbox" data-act="incognito" ${x.incognito ? 'checked' : ''}><span></span></label></div>
+          <div class="muted" style="margin-top:6px;word-break:break-all">${esc(x.path)}</div>
+        </div>` : ''}
+        <div class="bottom">
+          <button class="btn" data-act="details">${open.has(x.id) ? 'Hide details' : 'Details'}</button>
+          <button class="btn" data-act="remove">Remove</button>
+          ${x.hasOptions ? `<button class="btn" data-act="options">Options</button>` : ''}
+          <span class="spacer"></span>
+          <label class="toggle" title="${x.enabled ? 'Turn off' : 'Turn on'}"><input type="checkbox" data-act="enable" ${x.enabled ? 'checked' : ''}><span></span></label>
+        </div>
+      </div>`).join('');
+  }
+  const s = $('#safari');
+  if (!available.length) { s.innerHTML = '<div class="row muted">No Safari Web Extensions were found in /Applications.</div>'; return; }
+  s.innerHTML = available.map(a => `
+    <div class="row" data-path="${esc(a.path)}">
+      <div class="label"><div>${esc(a.name)}</div><div class="sub">from ${esc(a.app)}</div></div>
+      ${a.installed ? '<span class="muted">Added</span>' : '<button class="btn primary" data-act="install">Add</button>'}
+    </div>`).join('');
+}
+
+$('#grid').addEventListener('click', async e => {
+  const card = e.target.closest('.ext'); if (!card) return;
+  const id = card.dataset.id;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'details') { open.has(id) ? open.delete(id) : open.add(id); render(); }
+  else if (act === 'remove') { if (confirm('Remove this extension?')) { await chromari.send('extensions.remove', { id }); refresh(); } }
+  else if (act === 'options') chromari.send('extensions.options', { id });
+});
+$('#grid').addEventListener('change', async e => {
+  const card = e.target.closest('.ext'); if (!card) return;
+  const id = card.dataset.id, act = e.target.dataset.act, on = e.target.checked;
+  if (act === 'enable') await chromari.send('extensions.setEnabled', { id, enabled: on });
+  if (act === 'pin') await chromari.send('extensions.setPinned', { id, pinned: on });
+  if (act === 'incognito') await chromari.send('extensions.setPrivate', { id, allowed: on });
+  refresh();
+});
+$('#safari').addEventListener('click', async e => {
+  const row = e.target.closest('[data-path]');
+  if (!row || e.target.dataset.act !== 'install') return;
+  e.target.disabled = true;
+  const ok = await chromari.send('extensions.install', { path: row.dataset.path, source: 'safari' }).catch(err => { alert(String(err)); return false; });
+  refresh();
+});
+$('#loadUnpacked').onclick = async () => {
+  const ok = await chromari.send('extensions.loadUnpacked').catch(err => { if (String(err) !== 'cancelled' && !String(err).includes('cancelled')) alert(String(err)); return false; });
+  refresh();
+};
+
+async function refresh() {
+  list = await chromari.send('extensions.list') || [];
+  available = await chromari.send('extensions.available') || [];
+  render();
+}
+window.addEventListener('extensions-changed', e => { list = e.detail || []; render(); });
+refresh();
+</script>
+</body></html>
